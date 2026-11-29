@@ -3445,7 +3445,12 @@ function chatIndex(){
 function chanMsgs(ch){return chatIndex()[ch]||[]}
 function myChannels(){
   var me=state.profile,us=state.accounts.users,list=[{id:'group',kind:'group',title:'แชทรวม'}];
-  us.forEach(function(u){if(u.id!==me)list.push({id:dmId(me,u.id),kind:'dm',title:u.name,u:u})});
+  var pd=pmDoc(),ct=(pd&&pd.ct)||{},ix=chatIndex();
+  us.forEach(function(u){
+    if(u.id===me)return;
+    var id=dmId(me,u.id);
+    if(state.role==='admin'||ct[u.id]||(ix[id]||[]).length)list.push({id:id,kind:'dm',title:u.name,u:u});
+  });
   if(state.role==='admin')us.forEach(function(u){list.push({id:'issue-'+u.id,kind:'issue',title:'แจ้งปัญหา · '+u.name,u:u})});
   else list.push({id:'issue-'+me,kind:'issue',title:'แจ้งปัญหาถึงแอดมิน',u:acctOf(me)});
   return list;
@@ -3464,8 +3469,23 @@ function unreadIn(ch,idx,rm){
 }
 function pmDoc(){var d=state.snapDocs.filter(function(x){return x.id==='p.'+rid()})[0];return d&&d.data?d.data:null}
 function pmGet(k,ch){var d=pmDoc();return d?!!(d[k]&&d[k][ch]):!!(prefs[k]&&prefs[k][ch])}
+function pmCur(){var d=pmDoc();return {pin:Object.assign({},d?d.pin:prefs.pin),mute:Object.assign({},d?d.mute:prefs.mute),ct:Object.assign({},d&&d.ct)}}
+function ctAdd(uid){var c=pmCur();c.ct[uid]=true;putDoc('p.'+rid(),c)}
+function ctRemove(uid){
+  var me=state.profile,ch=dmId(me,uid),c=pmCur();
+  delete c.ct[uid];delete c.pin[ch];delete c.mute[ch];
+  chanMsgs(ch).forEach(function(m){delDoc('c.'+ch+'.'+m.id)});
+  putDoc('p.'+rid(),c);
+}
+function chFindRes(){
+  var q=(($('chq')||{}).value||'').trim().toLowerCase(),box=$('chres');if(!box)return;
+  if(!q){box.innerHTML='<p class="muted" style="margin:6px 2px">พิมพ์ชื่อหรือชื่อผู้ใช้เพื่อค้นหา</p>';return}
+  var me=state.profile,ct=(pmDoc()||{}).ct||{};
+  var r=state.accounts.users.filter(function(u){return u.id!==me&&((u.name||'').toLowerCase().indexOf(q)>=0||(u.uname||'').toLowerCase().indexOf(q)>=0)}).slice(0,10);
+  box.innerHTML=r.length?r.map(function(u){return '<button type="button" class="cres" data-chadd="'+esc(u.id)+'"><span style="display:flex;align-items:center;gap:10px">'+avHTML(u,'sm')+'<b>'+esc(u.name)+'</b></span><small>'+(ct[u.id]?'เปิดแชท':'+ เพิ่มและแชท')+'</small></button>'}).join(''):'<p class="muted" style="margin:6px 2px">ไม่พบผู้ใช้</p>';
+}
 function pmToggle(k,ch){
-  var d=pmDoc(),cur={pin:Object.assign({},d?d.pin:prefs.pin),mute:Object.assign({},d?d.mute:prefs.mute)};
+  var d=pmDoc(),cur=pmCur();
   if(cur[k][ch])delete cur[k][ch];else cur[k][ch]=true;
   putDoc('p.'+rid(),cur);
 }
@@ -3572,7 +3592,7 @@ function renderChat(){
       var av=c.kind==='group'?'<span class="gav" style="background:var(--c-in);color:#fff">👥</span>':c.kind==='issue'?'<span class="gav" style="background:var(--c-out);color:#fff">!</span>':avHTML(c.u,'');
       var pv=last?(isMine(c.id,last)?'คุณ: ':(c.kind==='group'?senderOf(last).n+': ':''))+(last.k==='reset'?'ขอตั้งรหัสผ่านใหม่':last.x):'ยังไม่มีข้อความ';
       var tag=(last&&!isMine(c.id,last)&&isAdm(last))?'<span class="adtag">📢 แอดมิน</span>':'';
-      var menu=state.chat.menu===c.id?'<div class="chmenu" role="menu"><button type="button" data-chpin="'+esc(c.id)+'">'+(pn?'📌 ยกเลิกปักหมุด':'📌 ปักหมุด')+'</button><button type="button" data-chmute="'+esc(c.id)+'">'+(mu?'🔔 เปิดการแจ้งเตือน':'🔕 ปิดการแจ้งเตือน')+'</button></div>':'';
+      var menu=state.chat.menu===c.id?'<div class="chmenu" role="menu"><button type="button" data-chpin="'+esc(c.id)+'">'+(pn?'📌 ยกเลิกปักหมุด':'📌 ปักหมุด')+'</button><button type="button" data-chmute="'+esc(c.id)+'">'+(mu?'🔔 เปิดการแจ้งเตือน':'🔕 ปิดการแจ้งเตือน')+'</button>'+(c.kind==='dm'&&state.role!=='admin'?'<button type="button" data-chdel="'+esc(c.u.id)+'" style="color:var(--out)">🗑 ลบรายชื่อและแชท</button>':'')+'</div>':'';
       return '<div class="chitem"><button type="button" class="chrow" data-ch="'+esc(c.id)+'">'+av+'<span class="cm"><b>'+esc(c.title)+(pn?'<span class="pin">📌</span>':'')+(mu?'<span class="mu">🔕</span>':'')+'</b><small>'+tag+esc(pv)+'</small></span>'+
         '<span class="cr">'+(last?'<span class="ct">'+esc(fmtT(last.t))+'</span>':'')+(n>0?'<span class="rb'+(mu?' mut':'')+'">'+(n>99?'99+':n)+'</span>':'')+'</span></button>'+
         '<button type="button" class="chmore" data-chmore="'+esc(c.id)+'" aria-label="ตัวเลือกแชท">⋮</button>'+menu+'</div>';
@@ -3581,12 +3601,14 @@ function renderChat(){
     function srt(a2,b2){return lt(b2)-lt(a2)}
     var pins=chs.filter(function(c){return pmGet('pin',c.id)}).sort(srt),rest=chs.filter(function(c){return !pmGet('pin',c.id)});
     var g=rest.filter(function(c){return c.kind==='group'}).sort(srt),dm=rest.filter(function(c){return c.kind==='dm'}).sort(srt),is=rest.filter(function(c){return c.kind==='issue'}).sort(srt);
-    $('chatlist').innerHTML=
+    var findUI=state.role==='admin'?'':(state.chat.find?'<div class="chsec"><div style="display:flex;gap:8px"><input id="chq" class="cursearch" type="search" placeholder="ค้นหาชื่อผู้ใช้…" autocomplete="off" style="flex:1"><button type="button" class="chip" data-chfindx="1" style="height:42px">ปิด</button></div><div id="chres" class="curres"></div></div>':'<button type="button" class="primary" data-chfind="1" style="flex:none;width:100%;height:46px">🔍 ค้นหาผู้ใช้อื่นเพื่อแชท</button>');
+    $('chatlist').innerHTML=findUI+
       (pins.length?'<div class="chsec fk'+fkc('c-pin')+'" data-fk="c-pin"><h3 data-fkt>📌 ปักหมุดไว้</h3>'+pins.map(row).join('')+'</div>':'')+
       (g.length?'<div class="chsec fk'+fkc('c-grp')+'" data-fk="c-grp"><h3 data-fkt>แชทรวม (ทุกคน)</h3>'+g.map(row).join('')+'</div>':'')+
-      '<div class="chsec fk'+fkc('c-dm')+'" data-fk="c-dm"><h3 data-fkt>แชทส่วนตัว (เห็นแค่ 2 คน)</h3>'+(dm.length?dm.map(row).join(''):(chs.some(function(c){return c.kind==='dm'})?'':'<p class="muted" style="margin:0">ยังไม่มีผู้ใช้คนอื่น เพิ่มผู้ใช้ได้ที่หน้าตั้งค่า</p>'))+'</div>'+
+      '<div class="chsec fk'+fkc('c-dm')+'" data-fk="c-dm"><h3 data-fkt>แชทส่วนตัว (เห็นแค่ 2 คน)</h3>'+(dm.length?dm.map(row).join(''):((state.role==='admin'?'<p class="muted" style="margin:0">ยังไม่มีผู้ใช้คนอื่น เพิ่มผู้ใช้ได้ที่หน้าตั้งค่า</p>':'<p class="muted" style="margin:0">ยังไม่มีรายชื่อ กด “ค้นหาผู้ใช้อื่นเพื่อแชท” ด้านบนเพื่อเพิ่ม</p>')))+'</div>'+
       (is.length?'<div class="chsec fk'+fkc('c-iss')+'" data-fk="c-iss"><h3 data-fkt>แจ้งปัญหา</h3>'+is.map(row).join('')+'</div>':'')+
-      '<p class="muted" style="margin:0;font-size:calc(12px*var(--fs))">ข้อความในแต่ละห้องจะหายไปเองเมื่อไม่มีใครแชทในห้องนั้นครบ 7 วัน</p>';
+      '<p class="muted" style="margin:0;font-size:calc(12px*var(--fs))" data-end>ข้อความในแต่ละห้องจะหายไปเองเมื่อไม่มีใครแชทในห้องนั้นครบ 7 วัน</p>';
+    if(state.chat.find){var qi=$('chq');if(qi){qi.value=state.chat.q||'';if(state.chat.focus){qi.focus();state.chat.focus=false}}chFindRes()}
     return;
   }
   var c=myChannels().filter(function(x){return x.id===ch})[0];
@@ -3637,6 +3659,17 @@ function rqDecide(mid,ok){
 }
 function wireChat(){
   $('chatlist').addEventListener('click',function(e){
+    var ff=e.target.closest('[data-chfind]');
+    if(ff){state.chat.find=true;state.chat.q='';state.chat.focus=true;renderChat();return}
+    if(e.target.closest('[data-chfindx]')){state.chat.find=false;renderChat();return}
+    var ad=e.target.closest('[data-chadd]');
+    if(ad){var uid=ad.dataset.chadd;ctAdd(uid);state.chat.find=false;state.chat.q='';openRoom(dmId(state.profile,uid));return}
+    var dd=e.target.closest('[data-chdel]');
+    if(dd){
+      var u2=acctOf(dd.dataset.chdel);
+      if(window.confirm('ลบ '+(u2?u2.name:'')+' ออกจากรายชื่อ และลบข้อความแชทกับคนนี้ทั้งหมด?'))ctRemove(dd.dataset.chdel);
+      state.chat.menu=null;renderChat();updateBadge();return;
+    }
     var mo=e.target.closest('[data-chmore]');
     if(mo){state.chat.menu=state.chat.menu===mo.dataset.chmore?null:mo.dataset.chmore;renderChat();return}
     var pn=e.target.closest('[data-chpin]');
@@ -3645,6 +3678,7 @@ function wireChat(){
     if(mt){var k2=mt.dataset.chmute;pmToggle('mute',k2);state.chat.menu=null;renderChat();updateBadge();return}
     if(state.chat.menu&&!e.target.closest('.chmenu')){state.chat.menu=null;renderChat();return}
     var b=e.target.closest('[data-ch]');if(b)openRoom(b.dataset.ch)});
+  $('chatlist').addEventListener('input',function(e){if(e.target.id==='chq'){state.chat.q=e.target.value;chFindRes()}});
   $('chead').addEventListener('click',function(e){if(e.target.closest('[data-chback]')){closeRoom();render();window.scrollTo(0,0)}});
   $('cform').addEventListener('submit',function(e){e.preventDefault();sendChat()});
   $('ctext').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat()}});
