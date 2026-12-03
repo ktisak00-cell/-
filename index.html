@@ -931,6 +931,18 @@ html{scroll-padding-block-end:110px}
 [data-fs="3"] .dh-stats>div,[data-fs="4"] .dh-stats>div{display:flex;justify-content:space-between;align-items:center;gap:10px}
 [data-fs="3"] .toast,[data-fs="4"] .toast{border-radius:20px;text-align:center}
 .toast{max-width:min(420px,calc(100% - 32px))}
+/* charts and list-search boxes removed */
+.a-chart,.dgrid,.cplot,.ch,.cleg,.c-find,#in-find,#out-find,.qwrap,[data-fk="l-chart-in"],[data-fk="l-chart-out"],[data-fk="h-find"]{display:none !important}
+.dall-g{display:grid;gap:8px}
+.dall-i{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 14px;border-radius:18px;background:color-mix(in srgb,var(--surface-2) 60%,var(--surface))}
+.dall-i span{color:var(--ink-2);font-size:calc(14px*var(--fs))}
+.dall-i b{font:700 calc(20px*var(--fs))/1.2 var(--f-display);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:right}
+.dall-i b.in{color:var(--in)}.dall-i b.out{color:var(--out)}
+.dall-i.net{background:color-mix(in srgb,var(--th2) 12%,var(--surface))}
+/* toast always above sheets; sits near the top while the category sheet is open */
+.toast{z-index:130 !important;font-weight:600;box-shadow:0 10px 28px -8px rgba(0,0,0,.5);padding:12px 20px}
+body:has(#catdlg:not([hidden])) .toast{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 90px);background:var(--in);color:#fff}
+.cs-keys .ko{font-size:calc(18px*var(--fs))}
 </style>
 
 <div class="gate" id="catdlg" hidden role="dialog" aria-label="แก้ไขหมวดหมู่" style="z-index:61"></div>
@@ -2152,7 +2164,10 @@ function dashOne(t){
   Object.keys(g).forEach(function(k){var b=budOf(k);if(b>0&&g[k]/b>=0.8)warns.push({k:k,p:Math.round(g[k]/b*100)})});
   warns.sort(function(a,b){return b.p-a.p});
   var warnH=warns.length?'<section class="dwarn" role="status"><b>⚠️ ใกล้เต็มงบ</b>'+warns.map(function(w){return '<span>'+esc(stkOf('out',w.k))+' '+esc(w.k)+' <b>'+w.p+'%</b>'+(w.p>=100?' (เกินงบ)':'')+'</span>'}).join('')+'</section>':'';
-  return hero+warnH+'<div class="dgrid"><section class="card"><h2>รายจ่ายตามหมวดหมู่</h2>'+donut+'</section></div>';
+  var all=[];Object.keys(state.months).forEach(function(k){all=all.concat(M(k))});
+  var at=sumItems(all),an=r2(at.i-at.o);
+  var allH='<section class="card dall"><h2>สรุปรวมทั้งหมด</h2><p class="hint" style="margin:-6px 0 10px">ตั้งแต่เริ่มบันทึก · '+all.length+' รายการ</p><div class="dall-g"><div class="dall-i"><span>รายรับทั้งหมด</span><b class="in">+'+esc(money(r2(at.i)))+'</b></div><div class="dall-i"><span>รายจ่ายทั้งหมด</span><b class="out">−'+esc(money(r2(at.o)))+'</b></div><div class="dall-i net"><span>รับ − จ่าย</span><b class="'+(an<0?'out':'in')+'">'+(an<0?'−':'+')+esc(money(Math.abs(an)))+'</b></div></div></section>';
+  return hero+warnH+allH+'<div class="dgrid"><section class="card"><h2>รายจ่ายตามหมวดหมู่</h2>'+donut+'</section></div>';
 }
 function dashHTML(t){
   return '<section class="dash full" aria-label="แดชบอร์ด"><h2 class="dtitle">แดชบอร์ด</h2>'+perCur(monthRange(t),function(){return dashOne(t)})+'</section>';
@@ -4256,7 +4271,7 @@ function drawCat(err){
       '</div>'+
       '<div class="cs-keys" role="group" aria-label="แป้นตัวเลข">'+
         ['7','8','9','bk','4','5','6','c','1','2','3','000','0','.','+','ok'].map(function(k){
-          var lab=k==='bk'?'⌫':k==='c'?'C':k==='ok'?'OK':k,cls=k==='c'?' kc':k==='+'?' kp':k==='ok'?' ko':'';
+          var lab=k==='bk'?'⌫':k==='c'?'C':k==='ok'?'บันทึก':k,cls=k==='c'?' kc':k==='+'?' kp':k==='ok'?' ko':'';
           return '<button type="button" class="'+cls.trim()+'" data-key="'+k+'"'+(k==='bk'?' aria-label="ลบตัวเลข"':k==='c'?' aria-label="ล้าง"':'')+'>'+lab+'</button>';
         }).join('')+
       '</div></div>';
